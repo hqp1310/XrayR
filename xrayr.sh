@@ -1771,6 +1771,403 @@ relay_cluster_menu() {
     esac
 }
 
+# ==========================================================
+# QUẢN LÝ NHIỀU NODE XRAYR (XEM / THÊM / XÓA / KHÔI PHỤC)
+# ==========================================================
+list_xrayr_nodes() {
+    local cfg="/etc/XrayR/config.yml"
+    if [[ ! -f "$cfg" ]]; then
+        echo -e "${red}Không tìm thấy file cấu hình: $cfg${plain}"
+        return 1
+    fi
+
+    echo -e "${green}================ DANH SÁCH NODE TRONG CONFIG.YML ================${plain}"
+    awk '
+    function print_node() {
+        if (idx == 0) return
+        proto = ntype
+        if (tolower(ntype) == "v2ray") {
+            if (tolower(vless) == "true") {
+                proto = (tolower(xtls) == "true") ? "VLESS(XTLS)" : "VLESS"
+            } else {
+                proto = "VMess"
+            }
+        }
+        printf "  [%d] NodeID: %-5s | Loại: %-12s | SSL: %-6s | Domain: %-22s | Panel: %s\n", idx, nid, proto, cmode, cdom, ahost
+    }
+    BEGIN { in_nodes = 0; idx = 0 }
+    /^Nodes:[[:space:]]*$/ { in_nodes = 1; next }
+    in_nodes && /^[^[:space:]#]/ { print_node(); in_nodes = 0; idx = 0; next }
+    in_nodes && /^[[:space:]]{0,4}-[[:space:]]*(PanelType:.*)?$/ {
+        print_node()
+        idx++
+        nid = "-"; ntype = "-"; vless = "false"; xtls = "false"; ahost = "-"; cmode = "-"; cdom = "-"
+        next
+    }
+    in_nodes && idx > 0 {
+        line = $0
+        sub(/#.*$/, "", line)
+        if (line ~ /^[[:space:]]+NodeID:[[:space:]]*/) {
+            sub(/^[[:space:]]+NodeID:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); nid = line
+        } else if (line ~ /^[[:space:]]+NodeType:[[:space:]]*/) {
+            sub(/^[[:space:]]+NodeType:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); ntype = line
+        } else if (line ~ /^[[:space:]]+EnableVless:[[:space:]]*/) {
+            sub(/^[[:space:]]+EnableVless:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); vless = line
+        } else if (line ~ /^[[:space:]]+EnableXTLS:[[:space:]]*/) {
+            sub(/^[[:space:]]+EnableXTLS:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); xtls = line
+        } else if (line ~ /^[[:space:]]+ApiHost:[[:space:]]*/) {
+            sub(/^[[:space:]]+ApiHost:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); ahost = line
+        } else if (line ~ /^[[:space:]]+CertMode:[[:space:]]*/) {
+            sub(/^[[:space:]]+CertMode:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); cmode = line
+        } else if (line ~ /^[[:space:]]+CertDomain:[[:space:]]*/) {
+            sub(/^[[:space:]]+CertDomain:[[:space:]]*/, "", line); gsub(/["'\''[:space:]]/, "", line); cdom = line
+        }
+    }
+    END {
+        print_node()
+        if (idx == 0) {
+            print "  (Chưa có Node nào được khai báo)"
+        }
+    }
+    ' "$cfg"
+    echo -e "${green}=================================================================${plain}"
+}
+
+add_xrayr_node() {
+    local cfg="/etc/XrayR/config.yml"
+    if [[ ! -f "$cfg" ]]; then
+        echo -e "${red}Không tìm thấy $cfg! Vui lòng cài đặt XrayR trước (mục 1).${plain}"
+        before_show_menu
+        return
+    fi
+
+    echo ""
+    list_xrayr_nodes
+    echo ""
+    echo -e "${yellow}>>> THÊM NODE MỚI VÀO XRAYR (KHÔNG MẤT CÁC NODE CŨ) <<<${plain}"
+    echo -e "${yellow}(Mẹo: Mỗi Node trên Web Panel V2Board chỉ cần đặt một cổng khác nhau không trùng là chạy song song ổn định!)${plain}"
+    echo ""
+
+    # Đọc thông số mặc định từ node hiện có đầu tiên
+    local def_panel def_host def_key def_cfile def_kfile def_cdom
+    def_panel=$(grep -m1 -E '^[[:space:]]+PanelType:' "$cfg" | sed -E 's/^[[:space:]]+PanelType:[[:space:]]*//; s/#.*//; s/["'\''[:space:]]//g')
+    def_host=$(grep -m1 -E '^[[:space:]]+ApiHost:' "$cfg" | sed -E 's/^[[:space:]]+ApiHost:[[:space:]]*//; s/#.*//; s/["'\''[:space:]]//g')
+    def_key=$(grep -m1 -E '^[[:space:]]+ApiKey:' "$cfg" | sed -E 's/^[[:space:]]+ApiKey:[[:space:]]*//; s/#.*//; s/["'\''[:space:]]//g')
+    def_cfile=$(grep -m1 -E '^[[:space:]]+CertFile:' "$cfg" | sed -E 's/^[[:space:]]+CertFile:[[:space:]]*//; s/#.*//; s/["'\''[:space:]]//g')
+    def_kfile=$(grep -m1 -E '^[[:space:]]+KeyFile:' "$cfg" | sed -E 's/^[[:space:]]+KeyFile:[[:space:]]*//; s/#.*//; s/["'\''[:space:]]//g')
+    def_cdom=$(grep -m1 -E '^[[:space:]]+CertDomain:' "$cfg" | sed -E 's/^[[:space:]]+CertDomain:[[:space:]]*//; s/#.*//; s/["'\''[:space:]]//g')
+
+    [[ -z "$def_panel" ]] && def_panel="NewV2board"
+    [[ -z "$def_cfile" ]] && def_cfile="/etc/XrayR/speed4g.crt"
+    [[ -z "$def_kfile" ]] && def_kfile="/etc/XrayR/speed4g.key"
+    [[ -z "$def_cdom" ]] && def_cdom="vn.speed4g.me"
+
+    read -p "1. PanelType [Enter = ${def_panel}]: " in_panel
+    local panel_type="${in_panel:-$def_panel}"
+
+    read -p "2. Domain Web Panel (ApiHost) [Enter = ${def_host}]: " in_host
+    local api_host="${in_host:-$def_host}"
+    api_host=$(echo "$api_host" | sed 's:/*$::')
+    if [[ -z "$api_host" ]]; then
+        echo -e "${red}ApiHost không được để trống!${plain}"
+        before_show_menu
+        return
+    fi
+
+    read -p "3. Server Token (ApiKey) [Enter = dùng lại key hiện tại]: " in_key
+    local api_key="${in_key:-$def_key}"
+    if [[ -z "$api_key" ]]; then
+        echo -e "${red}ApiKey không được để trống!${plain}"
+        before_show_menu
+        return
+    fi
+
+    echo ""
+    echo "4. Chọn giao thức Node (NodeType):"
+    echo "   1. VLESS (V2ray + EnableVless=true)"
+    echo "   2. VMess (V2ray + EnableVless=false)"
+    echo "   3. Trojan"
+    echo "   4. Shadowsocks"
+    echo "   5. VLESS + XTLS Vision / REALITY (EnableVless=true, EnableXTLS=true)"
+    read -p "   Chọn [1-5, mặc định 1]: " proto_choice
+    proto_choice="${proto_choice:-1}"
+
+    local node_type="V2ray"
+    local enable_vless="true"
+    local enable_xtls="false"
+    case "$proto_choice" in
+        1) node_type="V2ray"; enable_vless="true"; enable_xtls="false" ;;
+        2) node_type="V2ray"; enable_vless="false"; enable_xtls="false" ;;
+        3) node_type="Trojan"; enable_vless="false"; enable_xtls="false" ;;
+        4) node_type="Shadowsocks"; enable_vless="false"; enable_xtls="false" ;;
+        5) node_type="V2ray"; enable_vless="true"; enable_xtls="true" ;;
+        *) node_type="V2ray"; enable_vless="true"; enable_xtls="false" ;;
+    esac
+
+    echo ""
+    read -p "5. Nhập Node ID cần thêm (có thể nhập nhiều ID cách nhau dấu phẩy, vd: 15 hoặc 15,16,17): " raw_node_ids
+    raw_node_ids=$(echo "$raw_node_ids" | tr ' ' ',' | sed 's/[^0-9,]//g')
+    if [[ -z "$raw_node_ids" ]]; then
+        echo -e "${red}Node ID không hợp lệ!${plain}"
+        before_show_menu
+        return
+    fi
+
+    echo ""
+    echo "6. Chọn chế độ chứng chỉ SSL (CertMode):"
+    echo "   1. none  - Không dùng TLS (Cổng 80 / WS thường / VLESS REALITY / Shadowsocks)"
+    echo "   2. file  - Dùng file chứng chỉ có sẵn (Mặc định: ${def_cfile})"
+    echo "   3. http  - Tự động xin chứng chỉ Let's Encrypt theo domain (cần trống cổng 80)"
+    echo "   4. self  - Tự tạo chứng chỉ self-signed theo domain"
+    read -p "   Chọn [1-4, mặc định 1]: " ssl_choice
+    ssl_choice="${ssl_choice:-1}"
+
+    local cert_mode="none"
+    local cert_domain="$def_cdom"
+    local cert_file="$def_cfile"
+    local key_file="$def_kfile"
+    case "$ssl_choice" in
+        1)
+            cert_mode="none"
+            ;;
+        2)
+            cert_mode="file"
+            read -p "   CertDomain [Enter = ${def_cdom}]: " in_cdom
+            cert_domain="${in_cdom:-$def_cdom}"
+            read -p "   Đường dẫn CertFile [Enter = ${def_cfile}]: " in_cf
+            cert_file="${in_cf:-$def_cfile}"
+            read -p "   Đường dẫn KeyFile  [Enter = ${def_kfile}]: " in_kf
+            key_file="${in_kf:-$def_kfile}"
+            if [[ ! -f "$cert_file" || ! -f "$key_file" ]]; then
+                echo -e "${yellow}Cảnh báo: Chưa thấy file chứng chỉ tại $cert_file hoặc $key_file!${plain}"
+            fi
+            ;;
+        3)
+            cert_mode="http"
+            read -p "   Nhập tên miền cần xin Let's Encrypt (vd: sg1.domain.com): " cert_domain
+            cert_domain=$(echo "$cert_domain" | sed 's/[^a-zA-Z0-9._-]//g')
+            [[ -z "$cert_domain" ]] && cert_domain="example.com"
+            mkdir -p /etc/XrayR/cert
+            cert_file="/etc/XrayR/cert/${cert_domain}.cert"
+            key_file="/etc/XrayR/cert/${cert_domain}.key"
+            ;;
+        4)
+            cert_mode="self"
+            read -p "   Nhập tên miền cho chứng chỉ tự ký [Enter = ${def_cdom}]: " in_cdom
+            cert_domain="${in_cdom:-$def_cdom}"
+            mkdir -p /etc/XrayR/cert
+            cert_file="/etc/XrayR/cert/${cert_domain}.cert"
+            key_file="/etc/XrayR/cert/${cert_domain}.key"
+            ;;
+        *)
+            cert_mode="none"
+            ;;
+    esac
+
+    echo ""
+    read -p "7. Mở thêm cổng trên tường lửa UFW (nếu có, vd: 2053,8443 - bỏ trống để bỏ qua): " open_ports
+
+    # Sao lưu config.yml trước khi chỉnh sửa
+    cp -f "$cfg" "${cfg}.bak"
+    cp -f "$cfg" "${cfg}.bak.$(date +%Y%m%d_%H%M%S)"
+    echo -e "${green}Đã sao lưu cấu hình cũ tại ${cfg}.bak${plain}"
+
+    # Đảm bảo file có mục Nodes: và kết thúc bằng xuống dòng
+    if ! grep -q '^Nodes:' "$cfg"; then
+        printf "\nNodes:\n" >> "$cfg"
+    else
+        sed -i -e '$a\' "$cfg" 2>/dev/null || echo "" >> "$cfg"
+    fi
+
+    IFS=',' read -ra id_array <<< "$raw_node_ids"
+    local added_count=0
+    for nid in "${id_array[@]}"; do
+        [[ -z "$nid" ]] && continue
+        cat >> "$cfg" <<EOF
+  -
+    PanelType: "${panel_type}"
+    ApiConfig:
+      ApiHost: "${api_host}"
+      ApiKey: "${api_key}"
+      NodeID: ${nid}
+      NodeType: ${node_type}
+      Timeout: 30
+      EnableVless: ${enable_vless}
+      EnableXTLS: ${enable_xtls}
+      RuleListPath: 
+    ControllerConfig:
+      DisableSniffing: True
+      ListenIP: 0.0.0.0
+      SendIP: 0.0.0.0
+      UpdatePeriodic: 60
+      EnableDNS: false
+      DNSType: AsIs
+      EnableProxyProtocol: false
+      EnableFallback: false
+      FallBackConfigs:
+        -
+          SNI: 
+          Path: 
+          Dest: 80
+          ProxyProtocolVer: 0
+      CertConfig:
+        CertMode: ${cert_mode}
+        CertDomain: "${cert_domain}"
+        CertFile: ${cert_file}
+        KeyFile: ${key_file}
+        Provider: alidns
+        Email: example@gmail.com
+        DNSEnv:
+          ALICLOUD_ACCESS_KEY: aaa
+          ALICLOUD_SECRET_KEY: bbb
+EOF
+        added_count=$((added_count + 1))
+        echo -e "${green}+ Đã thêm NodeID ${nid} (${node_type}, VLESS=${enable_vless}, SSL=${cert_mode})${plain}"
+    done
+
+    if [[ -n "$open_ports" ]] && command -v ufw >/dev/null 2>&1; then
+        IFS=',' read -ra port_arr <<< "$(echo "$open_ports" | tr ' ' ',' | sed 's/[^0-9,]//g')"
+        for p in "${port_arr[@]}"; do
+            [[ -z "$p" ]] && continue
+            ufw allow "${p}/tcp" >/dev/null 2>&1
+            ufw allow "${p}/udp" >/dev/null 2>&1
+            echo -e "${green}+ Đã mở cổng ${p} (TCP/UDP) trên UFW${plain}"
+        done
+    fi
+
+    echo ""
+    echo -e "${yellow}Đang khởi động lại XrayR để áp dụng ${added_count} Node mới...${plain}"
+    systemctl restart XrayR
+    sleep 2
+
+    if systemctl is-active --quiet XrayR; then
+        echo -e "${green}>>> XrayR khởi động THÀNH CÔNG! Các Node mới đã sẵn sàng hoạt động. <<<${plain}"
+        echo ""
+        list_xrayr_nodes
+    else
+        echo -e "${red}>>> CẢNH BÁO: XrayR không thể khởi động sau khi thêm Node! <<<${plain}"
+        echo -e "${yellow}--- 15 dòng nhật ký lỗi gần nhất ---${plain}"
+        journalctl -u XrayR -n 15 --no-pager
+        echo ""
+        read -p "Bạn có muốn tự động khôi phục lại file config.yml.bak trước đó không? [Y/n]: " rollback_ans
+        if [[ -z "$rollback_ans" || "$rollback_ans" == "y" || "$rollback_ans" == "Y" ]]; then
+            cp -f "${cfg}.bak" "$cfg"
+            systemctl restart XrayR
+            echo -e "${green}Đã khôi phục cấu hình cũ và khởi động lại XrayR!${plain}"
+        fi
+    fi
+    before_show_menu
+}
+
+delete_xrayr_node() {
+    local cfg="/etc/XrayR/config.yml"
+    if [[ ! -f "$cfg" ]]; then
+        echo -e "${red}Không tìm thấy $cfg!${plain}"
+        before_show_menu
+        return
+    fi
+
+    echo ""
+    list_xrayr_nodes
+    echo ""
+    read -p "Nhập STT Node muốn xóa (vd: 2, nhập 0 để hủy): " del_idx
+    del_idx=$(echo "$del_idx" | sed 's/[^0-9]//g')
+    if [[ -z "$del_idx" || "$del_idx" == "0" ]]; then
+        before_show_menu
+        return
+    fi
+
+    read -p "Xác nhận xóa Node số [${del_idx}] khỏi /etc/XrayR/config.yml? [y/N]: " confirm_del
+    if [[ "$confirm_del" != "y" && "$confirm_del" != "Y" ]]; then
+        echo "Đã hủy thao tác xóa."
+        before_show_menu
+        return
+    fi
+
+    cp -f "$cfg" "${cfg}.bak"
+    local tmp_cfg="/tmp/xrayr_config_del.yml"
+
+    awk -v target="$del_idx" '
+    BEGIN { in_nodes = 0; idx = 0; skip = 0; found = 0 }
+    /^Nodes:[[:space:]]*$/ { in_nodes = 1; print; next }
+    in_nodes && /^[^[:space:]#]/ { in_nodes = 0; skip = 0; print; next }
+    in_nodes && /^[[:space:]]{0,4}-[[:space:]]*(PanelType:.*)?$/ {
+        idx++
+        if (idx == target) {
+            skip = 1
+            found = 1
+            next
+        } else {
+            skip = 0
+            print
+            next
+        }
+    }
+    {
+        if (!skip) print
+    }
+    END {
+        if (found == 0) exit 2
+    }
+    ' "$cfg" > "$tmp_cfg"
+
+    local awk_ret=$?
+    if [[ $awk_ret -ne 0 ]]; then
+        rm -f "$tmp_cfg"
+        echo -e "${red}Không tìm thấy Node số [${del_idx}]!${plain}"
+        before_show_menu
+        return
+    fi
+
+    mv -f "$tmp_cfg" "$cfg"
+    echo -e "${green}Đã xóa Node số [${del_idx}]. Đang khởi động lại XrayR...${plain}"
+    systemctl restart XrayR
+    sleep 2
+    if systemctl is-active --quiet XrayR; then
+        echo -e "${green}>>> XrayR đã khởi động lại thành công! <<<${plain}"
+        list_xrayr_nodes
+    else
+        echo -e "${red}Lỗi khởi động XrayR! Đang tự động khôi phục config.yml.bak...${plain}"
+        cp -f "${cfg}.bak" "$cfg"
+        systemctl restart XrayR
+    fi
+    before_show_menu
+}
+
+restore_xrayr_config_backup() {
+    local cfg="/etc/XrayR/config.yml"
+    if [[ ! -f "${cfg}.bak" ]]; then
+        echo -e "${red}Không tìm thấy bản sao lưu ${cfg}.bak!${plain}"
+        before_show_menu
+        return
+    fi
+    cp -f "${cfg}.bak" "$cfg"
+    systemctl restart XrayR
+    sleep 2
+    echo -e "${green}Đã khôi phục ${cfg}.bak và khởi động lại XrayR!${plain}"
+    list_xrayr_nodes
+    before_show_menu
+}
+
+manage_nodes_menu() {
+    echo ""
+    echo -e "${green}=========== QUẢN LÝ NHIỀU NODE XRAYR (v0.9.7) ===========${plain}"
+    echo " 1. Xem danh sách tất cả Node đang cấu hình"
+    echo " 2. Thêm Node mới (hỗ trợ thêm 1 hoặc nhiều NodeID, giữ nguyên Node cũ)"
+    echo " 3. Xóa bớt Node theo STT"
+    echo " 4. Khôi phục file cấu hình dự phòng (config.yml.bak)"
+    echo " 0. Quay lại menu chính"
+    echo "========================================================="
+    read -p "Vui lòng chọn [0-4]: " nm_c
+    case "$nm_c" in
+        1) list_xrayr_nodes; before_show_menu ;;
+        2) add_xrayr_node ;;
+        3) delete_xrayr_node ;;
+        4) restore_xrayr_config_backup ;;
+        *) before_show_menu ;;
+    esac
+}
+
 show_usage() {
     echo "Cách sử dụng script quản lý XrayR: "
     echo "------------------------------------------"
@@ -1794,6 +2191,8 @@ show_usage() {
     echo "XrayR warp_log     - Xem nhật ký lỗi WARP & WireProxy"
     echo "XrayR warp_ep      - Tự động dò tìm & đổi Endpoint WARP (Chữa lỗi chặn mạng)"
     echo "XrayR warp_flag    - Đổi cờ Quốc Gia WARP (Singapore / Việt Nam)"
+    echo "XrayR node         - Quản lý nhiều Node (Xem / Thêm Node mới / Xóa Node)"
+    echo "XrayR add_node     - Thêm nhanh Node mới vào /etc/XrayR/config.yml"
     echo "------------------------------------------"
 }
 
@@ -1828,10 +2227,11 @@ show_menu() {
   ${green}19.${plain} Khiên bảo vệ CDN (Chống quét IP: Cloudflare / CloudFront)
   ${green}20.${plain} Cụm 2 VPS Relay chống DDoS (VPS 1 Relay -> VPS 2 Backend Shield)
   ${green}21.${plain} Đổi cờ Quốc Gia WARP (Singapore 🇸🇬 / Việt Nam 🇻🇳)
+  ${green}22.${plain} Quản lý nhiều Node (Xem / Thêm Node mới / Xóa Node)
  "
  #Cập nhật sau có thể thêm vào chuỗi phía trên
     show_status
-    echo && read -p "Vui lòng nhập lựa chọn [0-21]: " num
+    echo && read -p "Vui lòng nhập lựa chọn [0-22]: " num
 
     case "${num}" in
         0) config
@@ -1878,7 +2278,9 @@ show_menu() {
         ;;
         21) change_warp_country_flag
         ;;
-        *) echo -e "${red}Vui lòng nhập số đúng [0-21]${plain}"
+        22) check_install && manage_nodes_menu
+        ;;
+        *) echo -e "${red}Vui lòng nhập số đúng [0-22]${plain}"
         ;;
     esac
 }
@@ -1931,6 +2333,12 @@ if [[ $# > 0 ]]; then
         "relay_cluster") relay_cluster_menu 0
         ;;
         "warp_flag"|"change_flag") change_warp_country_flag 0
+        ;;
+        "node"|"nodes") check_install 0 && manage_nodes_menu
+        ;;
+        "add_node") check_install 0 && add_xrayr_node
+        ;;
+        "list_node"|"list_nodes") check_install 0 && list_xrayr_nodes
         ;;
         *) show_usage
     esac
