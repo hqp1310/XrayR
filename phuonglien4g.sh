@@ -195,7 +195,10 @@ function obtain_cert(){
 
 function run_install(){
   echo "   [XrayR Core] Đang cài đặt XrayR v0.9.7-VN (Việt Hóa, ML-KEM, Tối ưu RAM, Xray-core v26)..."
-  local install_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/install.sh"
+  local install_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/install.sh"
+  if ! curl -sfI "$install_url" >/dev/null 2>&1; then
+    install_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/install.sh"
+  fi
   if ! curl -sfI "$install_url" >/dev/null 2>&1; then
     if [ -n "$API_HOST" ]; then
       install_url="${API_HOST}/xraywarp/install.sh"
@@ -205,8 +208,11 @@ function run_install(){
   fi
   curl -Ls "$install_url" | tr -d '\r' | bash -s -- --only-binary
 
-  # Đảm bảo lệnh xrayr và XrayR có menu đầy đủ 21 tính năng
-  local menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/xrayr.sh"
+  # Đảm bảo lệnh xrayr và XrayR có menu đầy đủ 22 tính năng (bao gồm Quản lý nhiều Node)
+  local menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/xrayr.sh"
+  if ! curl -sfI "$menu_url" >/dev/null 2>&1; then
+    menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/xrayr.sh"
+  fi
   if ! curl -sfI "$menu_url" >/dev/null 2>&1; then
     if [ -n "$API_HOST" ]; then
       menu_url="${API_HOST}/xraywarp/XrayR"
@@ -1251,6 +1257,378 @@ Nodes:
 EOF
 cd /root && xrayr restart && clear && echo "   Cai Dat Hoan Tat!"
 }
+function show_current_nodes(){
+    local cfg="/etc/XrayR/config.yml"
+    if [[ ! -f "$cfg" ]]; then
+        echo "   [!] Chua tim thay file cau hinh $cfg."
+        return 1
+    fi
+    echo ""
+    echo "   ================ DANH SACH NODE HIEN CO ================"
+    awk '
+        /^Nodes:/ { in_nodes=1; next }
+        in_nodes && /^[^[:space:]#]/ { in_nodes=0 }
+        in_nodes {
+            if ($0 ~ /^[[:space:]]{0,4}-[[:space:]]*(PanelType:.*)?$/) {
+                if (idx > 0) {
+                    proto = ntype
+                    if (ntype == "V2ray" && tolower(vless) == "true") proto = "VLESS"
+                    else if (ntype == "V2ray") proto = "VMess"
+                    printf "   [%d] NodeID: %-5s | Loai: %-11s | SSL: %-6s | Domain: %-22s | Panel: %s\n", idx, nid, proto, cmode, cdom, host
+                }
+                idx++; nid="?"; ntype="?"; vless="false"; host="?"; cmode="none"; cdom="-"
+            }
+            if (idx > 0) {
+                if ($0 ~ /^[[:space:]]+NodeID:/) { sub(/.*NodeID:[[:space:]]*/, ""); sub(/[[:space:]#].*/, ""); gsub(/[\x27"]/, ""); nid=$0 }
+                else if ($0 ~ /^[[:space:]]+NodeType:/) { sub(/.*NodeType:[[:space:]]*/, ""); sub(/[[:space:]#].*/, ""); gsub(/[\x27"]/, ""); ntype=$0 }
+                else if ($0 ~ /^[[:space:]]+EnableVless:/) { sub(/.*EnableVless:[[:space:]]*/, ""); sub(/[[:space:]#].*/, ""); gsub(/[\x27"]/, ""); vless=$0 }
+                else if ($0 ~ /^[[:space:]]+ApiHost:/) { sub(/.*ApiHost:[[:space:]]*/, ""); sub(/[[:space:]#].*/, ""); gsub(/[\x27"]/, ""); host=$0 }
+                else if ($0 ~ /^[[:space:]]+CertMode:/) { sub(/.*CertMode:[[:space:]]*/, ""); sub(/[[:space:]#].*/, ""); gsub(/[\x27"]/, ""); cmode=$0 }
+                else if ($0 ~ /^[[:space:]]+CertDomain:/) { sub(/.*CertDomain:[[:space:]]*/, ""); sub(/[[:space:]#].*/, ""); gsub(/[\x27"]/, ""); cdom=$0 }
+            }
+        }
+        END {
+            if (idx > 0) {
+                proto = ntype
+                if (ntype == "V2ray" && tolower(vless) == "true") proto = "VLESS"
+                else if (ntype == "V2ray") proto = "VMess"
+                printf "   [%d] NodeID: %-5s | Loai: %-11s | SSL: %-6s | Domain: %-22s | Panel: %s\n", idx, nid, proto, cmode, cdom, host
+            } else {
+                print "   (Chua co Node nao trong config.yml)"
+            }
+        }
+    ' "$cfg"
+    echo "   ========================================================"
+}
+
+function add_extra_node(){
+    local cfg="/etc/XrayR/config.yml"
+    echo ""
+    echo "   ========================================================"
+    echo "     CAI DAT THEM NODE MOI (NHIEU NODE / NHIEU CONG)      "
+    echo "   ========================================================"
+    echo "   Luu y: Cong (Port) cua moi Node duoc cau hinh tren Panel V2Board."
+    echo "   Dam bao cac Node tren cung 1 VPS dung cong khac nhau de tranh trung port."
+
+    if [[ ! -f /usr/local/XrayR/XrayR ]] || [[ ! -f "$cfg" ]]; then
+        echo ""
+        echo "   [!] Chua thay XrayR hoac $cfg tren VPS nay."
+        read -p "   Ban co muon cai dat XrayR Core v0.9.7-VN va tao config moi khong? [y/N]: " init_ans
+        if [[ "$init_ans" =~ ^[yY]$ ]]; then
+            run_install
+            mkdir -p /etc/XrayR
+            if [[ ! -f "$cfg" ]]; then
+                cat > "$cfg" <<'INITEOF'
+Log:
+  Level: none
+  AccessPath: 
+  ErrorPath: 
+DnsConfigPath: 
+InboundConfigPath: 
+RouteConfigPath: 
+OutboundConfigPath: 
+ConnetionConfig:
+  Handshake: 4
+  ConnIdle: 30
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 64
+Nodes:
+INITEOF
+            fi
+        else
+            echo "   Da huy."
+            return 1
+        fi
+    fi
+
+    # Đọc mặc định ApiHost / ApiKey từ config hiện tại nếu chưa truyền qua tham số
+    local def_host="$API_HOST"
+    local def_key="$API_KEY"
+    if [[ -z "$def_host" ]]; then
+        def_host=$(grep -m1 -E '^[[:space:]]+ApiHost:' "$cfg" | sed -E 's/.*ApiHost:[[:space:]]*//; s/[[:space:]#].*//; s/["\x27]//g')
+    fi
+    if [[ -z "$def_key" ]]; then
+        def_key=$(grep -m1 -E '^[[:space:]]+ApiKey:' "$cfg" | sed -E 's/.*ApiKey:[[:space:]]*//; s/[[:space:]#].*//; s/["\x27]//g')
+    fi
+
+    while true; do
+        show_current_nodes
+        echo ""
+
+        local new_host=""
+        local new_key=""
+        if [[ -n "$def_host" ]]; then
+            read -p "   Domain Web Panel [Mac dinh: ${def_host}]: " new_host
+            new_host=${new_host:-$def_host}
+        else
+            read -p "   Domain Web Panel (VD: https://phuonglien4g.com): " new_host
+        fi
+        new_host=$(echo "$new_host" | sed 's:/*$::')
+        if [[ -z "$new_host" ]]; then
+            echo "   [LOI] Domain Web Panel khong duoc de trong!"
+            return 1
+        fi
+
+        if [[ -n "$def_key" ]]; then
+            read -p "   Server Token / ApiKey [Enter de dung lai Key cu]: " new_key
+            new_key=${new_key:-$def_key}
+        else
+            read -p "   Server Token / ApiKey: " new_key
+        fi
+        if [[ -z "$new_key" ]]; then
+            echo "   [LOI] ApiKey khong duoc de trong!"
+            return 1
+        fi
+        def_host="$new_host"
+        def_key="$new_key"
+
+        echo ""
+        echo "   Chon giao thuc (NodeType) cho Node moi:"
+        echo "   1. VLESS (V2ray + EnableVless: true)"
+        echo "   2. VMESS (V2ray + EnableVless: false)"
+        echo "   3. TROJAN"
+        echo "   4. VLESS + XTLS / REALITY (xtls-rprx-vision)"
+        echo "   5. SHADOWSOCKS"
+        read -p "   Chon [1-5] (mac dinh 1): " p_choice
+        p_choice=$(echo "$p_choice" | sed 's/[^1-5]//g')
+        p_choice=${p_choice:-1}
+
+        local node_type="V2ray"
+        local enable_vless="true"
+        local vless_flow=""
+        local enable_xtls="false"
+        case "$p_choice" in
+            1) node_type="V2ray"; enable_vless="true"; vless_flow=""; enable_xtls="false" ;;
+            2) node_type="V2ray"; enable_vless="false"; vless_flow=""; enable_xtls="false" ;;
+            3) node_type="Trojan"; enable_vless="false"; vless_flow=""; enable_xtls="false" ;;
+            4) node_type="V2ray"; enable_vless="true"; vless_flow="xtls-rprx-vision"; enable_xtls="true" ;;
+            5) node_type="Shadowsocks"; enable_vless="false"; vless_flow=""; enable_xtls="false" ;;
+        esac
+
+        echo ""
+        read -p "   Nhap NodeID (nhap nhieu NodeID cach nhau bang dau phay, VD: 15 hoac 15,16,17): " raw_nids
+        raw_nids=$(echo "$raw_nids" | tr -d ' ')
+        if [[ -z "$raw_nids" ]]; then
+            echo "   [LOI] NodeID khong duoc de trong!"
+            return 1
+        fi
+
+        echo ""
+        echo "   Chon che do chung chi SSL / TLS cho Node moi:"
+        echo "   1. Khong dung SSL (CertMode: none - cong 80 / WS khong TLS / REALITY)"
+        echo "   2. File chung chi vn.speed4g.me co san (/etc/XrayR/speed4g.crt)"
+        echo "   3. HTTP - Tu xin chung chi Lets Encrypt qua acme.sh (cho domain rieng)"
+        echo "   4. File chung chi rieng (tu nhap duong dan .crt va .key)"
+        local def_ssl="1"
+        [[ "$node_type" == "Trojan" ]] && def_ssl="2"
+        read -p "   Chon [1-4] (mac dinh ${def_ssl}): " ssl_opt
+        ssl_opt=$(echo "$ssl_opt" | sed 's/[^1-4]//g')
+        ssl_opt=${ssl_opt:-$def_ssl}
+
+        cert_mode="none"
+        cert_domain="example.com"
+        cert_file="/etc/XrayR/cert/node1.test.com.cert"
+        key_file="/etc/XrayR/cert/node1.test.com.key"
+
+        case "$ssl_opt" in
+            1)
+                cert_mode="none"
+                cert_domain="example.com"
+                ;;
+            2)
+                cert_mode="file"
+                cert_domain="vn.speed4g.me"
+                cert_file="/etc/XrayR/speed4g.crt"
+                key_file="/etc/XrayR/speed4g.key"
+                if [[ ! -f "$cert_file" ]] || [[ ! -f "$key_file" ]]; then
+                    install_speed4g_cert
+                fi
+                ;;
+            3)
+                read -p "   Nhap ten mien can xin chung chi SSL: " cert_domain
+                cert_domain=$(echo "$cert_domain" | sed 's/[^a-zA-Z0-9._-]//g')
+                [ -z "${cert_domain}" ] && cert_domain="example.com"
+                cert_mode="http"
+                cert_file="/etc/XrayR/cert/${cert_domain}.cert"
+                key_file="/etc/XrayR/cert/${cert_domain}.key"
+                obtain_cert
+                ;;
+            4)
+                cert_mode="file"
+                read -p "   Nhap CertDomain (VD: vn1.domain.com): " cert_domain
+                cert_domain=$(echo "$cert_domain" | sed 's/[^a-zA-Z0-9._-]//g')
+                cert_domain=${cert_domain:-example.com}
+                read -p "   Duong dan CertFile [/etc/XrayR/cert/${cert_domain}.cert]: " cert_file
+                cert_file=${cert_file:-/etc/XrayR/cert/${cert_domain}.cert}
+                read -p "   Duong dan KeyFile [/etc/XrayR/cert/${cert_domain}.key]: " key_file
+                key_file=${key_file:-/etc/XrayR/cert/${cert_domain}.key}
+                ;;
+        esac
+
+        echo ""
+        read -p "   Mo cong firewall UFW (VD: 8443 hoac 2053,2083 - Enter de bo qua): " open_ports
+
+        # Sao lưu trước khi ghi
+        cp -f "$cfg" "${cfg}.bak" 2>/dev/null
+        cp -f "$cfg" "${cfg}.bak_$(date +%Y%m%d%H%M%S)" 2>/dev/null
+
+        if ! grep -q '^Nodes:' "$cfg"; then
+            printf "\nNodes:\n" >> "$cfg"
+        fi
+
+        local added_count=0
+        IFS=',' read -ra nid_arr <<< "$raw_nids"
+        for nid in "${nid_arr[@]}"; do
+            nid=$(echo "$nid" | sed 's/[^0-9]//g')
+            if [[ -z "$nid" ]]; then
+                continue
+            fi
+            cat >> "$cfg" <<EOF
+  -
+    PanelType: "NewV2board"
+    ApiConfig:
+      ApiHost: "${new_host}"
+      ApiKey: "${new_key}"
+      NodeID: ${nid}
+      NodeType: ${node_type}
+      Timeout: 30
+      EnableVless: ${enable_vless}
+      VlessFlow: "${vless_flow}"
+      EnableXTLS: ${enable_xtls}
+      RuleListPath: 
+    ControllerConfig:
+      DisableSniffing: True
+      ListenIP: 0.0.0.0
+      SendIP: 0.0.0.0
+      UpdatePeriodic: 60
+      EnableDNS: false
+      DNSType: AsIs
+      EnableProxyProtocol: false
+      EnableFallback: false
+      FallBackConfigs:
+        -
+          SNI: 
+          Path: 
+          Dest: 80
+          ProxyProtocolVer: 0
+      CertConfig:
+        CertMode: ${cert_mode}
+        CertDomain: "${cert_domain}"
+        CertFile: ${cert_file}
+        KeyFile: ${key_file}
+        Provider: alidns
+        Email: example@gmail.com
+        DNSEnv:
+          ALICLOUD_ACCESS_KEY: aaa
+          ALICLOUD_SECRET_KEY: bbb
+EOF
+            added_count=$((added_count + 1))
+            echo "   [OK] Da them NodeID ${nid} (${node_type}, EnableVless=${enable_vless}, SSL=${cert_mode})"
+        done
+
+        if [[ $added_count -eq 0 ]]; then
+            echo "   [LOI] Khong co NodeID hop le nao duoc them!"
+            return 1
+        fi
+
+        # Mở port UFW nếu có
+        if [[ -n "$open_ports" ]] && command -v ufw >/dev/null 2>&1; then
+            IFS=',' read -ra port_arr <<< "$(echo "$open_ports" | tr -d ' ')"
+            for p in "${port_arr[@]}"; do
+                p=$(echo "$p" | sed 's/[^0-9]//g')
+                if [[ -n "$p" ]]; then
+                    ufw allow "${p}/tcp" >/dev/null 2>&1
+                    ufw allow "${p}/udp" >/dev/null 2>&1
+                    echo "   [UFW] Da mo cong ${p} (TCP/UDP)"
+                fi
+            done
+        fi
+
+        echo "   Dang khoi dong lai XrayR..."
+        systemctl restart XrayR 2>/dev/null || xrayr restart 2>/dev/null
+        sleep 2
+        if systemctl is-active --quiet XrayR; then
+            echo "   [THANH CONG] XrayR dang chay on dinh voi ${added_count} Node moi!"
+            show_current_nodes
+        else
+            echo "   [CANH BAO] XrayR khoi dong THAT BAI sau khi them Node!"
+            echo "   Kiem tra log bang lenh: journalctl -u XrayR -n 30 --no-pager"
+            read -p "   Ban co muon khoi phuc lai config.yml cu ngay khong? [Y/n]: " rb_ans
+            if [[ ! "$rb_ans" =~ ^[nN]$ ]]; then
+                cp -f "${cfg}.bak" "$cfg"
+                systemctl restart XrayR 2>/dev/null
+                echo "   Da khoi phuc config.yml cu va khoi dong lai XrayR."
+            fi
+        fi
+
+        echo ""
+        read -p "   Ban co muon them tiep Node khac nua khong? [y/N]: " more_ans
+        if [[ ! "$more_ans" =~ ^[yY]$ ]]; then
+            break
+        fi
+    done
+}
+
+function delete_existing_node(){
+    local cfg="/etc/XrayR/config.yml"
+    show_current_nodes || return 1
+    local total
+    total=$(awk '
+        /^Nodes:/ { in_nodes=1; next }
+        in_nodes && /^[^[:space:]#]/ { in_nodes=0 }
+        in_nodes && /^[[:space:]]{0,4}-[[:space:]]*(PanelType:.*)?$/ { c++ }
+        END { print c+0 }
+    ' "$cfg")
+    if [[ "$total" -le 0 ]]; then
+        return 0
+    fi
+    echo ""
+    read -p "   Nhap STT Node muon xoa [1-${total}] (0 de huy): " del_idx
+    del_idx=$(echo "$del_idx" | sed 's/[^0-9]//g')
+    if [[ -z "$del_idx" ]] || [[ "$del_idx" -eq 0 ]]; then
+        echo "   Da huy."
+        return 0
+    fi
+    if [[ "$del_idx" -lt 1 ]] || [[ "$del_idx" -gt "$total" ]]; then
+        echo "   [LOI] STT khong hop le!"
+        return 1
+    fi
+    read -p "   Xac nhan xoa Node so [${del_idx}]? [y/N]: " cf_del
+    if [[ ! "$cf_del" =~ ^[yY]$ ]]; then
+        echo "   Da huy."
+        return 0
+    fi
+    cp -f "$cfg" "${cfg}.bak" 2>/dev/null
+    cp -f "$cfg" "${cfg}.bak_$(date +%Y%m%d%H%M%S)" 2>/dev/null
+    local tmp_cfg="${cfg}.tmp.$$"
+    awk -v target="$del_idx" '
+        /^Nodes:/ { in_nodes=1; print; next }
+        in_nodes && /^[^[:space:]#]/ { in_nodes=0; skipping=0 }
+        in_nodes && /^[[:space:]]{0,4}-[[:space:]]*(PanelType:.*)?$/ {
+            idx++
+            skipping = (idx == target)
+        }
+        !skipping { print }
+    ' "$cfg" > "$tmp_cfg"
+    if [[ -s "$tmp_cfg" ]]; then
+        mv -f "$tmp_cfg" "$cfg"
+        systemctl restart XrayR 2>/dev/null
+        sleep 2
+        if systemctl is-active --quiet XrayR; then
+            echo "   [OK] Da xoa Node [${del_idx}] va khoi dong lai XrayR thanh cong!"
+            show_current_nodes
+        else
+            echo "   [CANH BAO] XrayR khong khoi dong duoc! Dang khoi phuc config.yml cu..."
+            cp -f "${cfg}.bak" "$cfg"
+            systemctl restart XrayR 2>/dev/null
+        fi
+    else
+        rm -f "$tmp_cfg"
+        echo "   [LOI] Khong the xu ly file cau hinh!"
+    fi
+}
+
 function start_menu(){
     clear
     echo "  He Thong Cai Dat Nhanh May Chu:"
@@ -1261,6 +1639,8 @@ function start_menu(){
     echo "   5. 80 VMESS OR 443 VMESS"
     echo "   6. 80 VLESS OR 443 VLESS"
     echo "   7. 443 TROJAN"
+    echo "   8. THEM NODE MOI (Cai them nhieu Node / nhieu cong vao VPS dang chay)"
+    echo "   9. XEM / XOA NODE TRONG CONFIG.YML"
     read -p "Vui Long Chon: " numrun
     numrun=$(echo "$numrun" | sed 's/[^0-9]//g')
     case "$numrun" in
@@ -1284,6 +1664,12 @@ function start_menu(){
         ;;
         7 )
            trojan
+        ;;
+        8 )
+           add_extra_node
+        ;;
+        9 )
+           delete_existing_node
         ;;
         * )
            echo "   Nhap Sai !"
