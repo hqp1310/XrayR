@@ -195,9 +195,9 @@ function obtain_cert(){
 
 function run_install(){
   echo "   [XrayR Core] Đang cài đặt XrayR v0.9.8-VN (Việt Hóa, ML-KEM, Tối ưu CDN/BBR, Xray-core v26.11.9)..."
-  local install_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/install.sh"
+  local install_url="https://raw.githubusercontent.com/hqp1310/XrayR/v0.9.8-beta/install.sh"
   if ! curl -sfI "$install_url" >/dev/null 2>&1; then
-    install_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/install.sh"
+    install_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/install.sh"
   fi
   if ! curl -sfI "$install_url" >/dev/null 2>&1; then
     if [ -n "$API_HOST" ]; then
@@ -209,9 +209,9 @@ function run_install(){
   curl -Ls "$install_url" | tr -d '\r' | bash -s -- --only-binary
 
   # Đảm bảo lệnh xrayr và XrayR có menu đầy đủ 22 tính năng (bao gồm Quản lý nhiều Node)
-  local menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/xrayr.sh"
+  local menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/v0.9.8-beta/xrayr.sh"
   if ! curl -sfI "$menu_url" >/dev/null 2>&1; then
-    menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/xrayr.sh"
+    menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/xrayr.sh"
   fi
   if ! curl -sfI "$menu_url" >/dev/null 2>&1; then
     if [ -n "$API_HOST" ]; then
