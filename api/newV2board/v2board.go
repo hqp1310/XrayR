@@ -438,6 +438,9 @@ func (c *APIClient) parseV2rayNodeResponse(s *serverConfig) (*api.NodeInfo, erro
 				host = b.Get("Host").MustString()
 			}
 		}
+		if host == "" && s.NetworkSettings.Host != "" {
+			host = s.NetworkSettings.Host
+		}
 	case "tcp":
 		if s.NetworkSettings.Header != nil {
 			if httpHeader, err := s.NetworkSettings.Header.MarshalJSON(); err != nil {
@@ -446,7 +449,7 @@ func (c *APIClient) parseV2rayNodeResponse(s *serverConfig) (*api.NodeInfo, erro
 				header = httpHeader
 			}
 		}
-	case "httpupgrade", "splithttp":
+	case "httpupgrade", "splithttp", "xhttp":
 		if s.NetworkSettings.Headers != nil {
 			if httpHeaders, err := s.NetworkSettings.Headers.MarshalJSON(); err != nil {
 				return nil, err

@@ -221,18 +221,18 @@ func (d *DefaultDispatcher) getLink(ctx context.Context) (*transport.Link, *tran
 		}
 
 		p := d.policy.ForLevel(user.Level)
-		if p.Stats.UserUplink {
+		if p.Stats.UserUplink && d.stats != nil {
 			name := "user>>>" + user.Email + ">>>traffic>>>uplink"
-			if c, _ := stats.GetOrRegisterCounter(d.stats, name); c != nil {
+			if c, _ := d.stats.GetOrRegisterCounter(name); c != nil {
 				inboundLink.Writer = &SizeStatWriter{
 					Counter: c,
 					Writer:  inboundLink.Writer,
 				}
 			}
 		}
-		if p.Stats.UserDownlink {
+		if p.Stats.UserDownlink && d.stats != nil {
 			name := "user>>>" + user.Email + ">>>traffic>>>downlink"
-			if c, _ := stats.GetOrRegisterCounter(d.stats, name); c != nil {
+			if c, _ := d.stats.GetOrRegisterCounter(name); c != nil {
 				outboundLink.Writer = &SizeStatWriter{
 					Counter: c,
 					Writer:  outboundLink.Writer,
@@ -246,10 +246,14 @@ func (d *DefaultDispatcher) getLink(ctx context.Context) (*transport.Link, *tran
 
 func (d *DefaultDispatcher) shouldOverride(ctx context.Context, result SniffResult, request session.SniffingRequest, destination net.Destination) bool {
 	domain := result.Domain()
-	for _, d := range request.ExcludeForDomain {
-		if strings.ToLower(domain) == d {
-			return false
-		}
+	if domain == "" {
+		return false
+	}
+	if request.ExcludeForDomain != nil && request.ExcludeForDomain.MatchAny(strings.ToLower(domain)) {
+		return false
+	}
+	if request.ExcludeForIP != nil && destination.Address.Family().IsIP() && request.ExcludeForIP.Match(destination.Address.IP()) {
+		return false
 	}
 	protocolString := result.Protocol()
 	if resComp, ok := result.(SnifferResultComposite); ok {
@@ -373,11 +377,11 @@ func (d *DefaultDispatcher) DispatchLink(ctx context.Context, destination net.De
 			}
 		}
 
-		if d.policy != nil {
+		if d.policy != nil && d.stats != nil {
 			p := d.policy.ForLevel(user.Level)
 			if p.Stats.UserUplink {
 				name := "user>>>" + user.Email + ">>>traffic>>>uplink"
-				if c, _ := stats.GetOrRegisterCounter(d.stats, name); c != nil {
+				if c, _ := d.stats.GetOrRegisterCounter(name); c != nil {
 					outbound.Reader = &buf.TimeoutWrapperReader{
 						Reader:  outbound.Reader,
 						Counter: c,
@@ -386,7 +390,7 @@ func (d *DefaultDispatcher) DispatchLink(ctx context.Context, destination net.De
 			}
 			if p.Stats.UserDownlink {
 				name := "user>>>" + user.Email + ">>>traffic>>>downlink"
-				if c, _ := stats.GetOrRegisterCounter(d.stats, name); c != nil {
+				if c, _ := d.stats.GetOrRegisterCounter(name); c != nil {
 					outbound.Writer = &SizeStatWriter{
 						Counter: c,
 						Writer:  outbound.Writer,
@@ -395,7 +399,7 @@ func (d *DefaultDispatcher) DispatchLink(ctx context.Context, destination net.De
 			}
 			if p.Stats.UserOnline {
 				name := "user>>>" + user.Email + ">>>online"
-				if om, _ := stats.GetOrRegisterOnlineMap(d.stats, name); om != nil {
+				if om, _ := d.stats.GetOrRegisterOnlineMap(name); om != nil {
 					userIP := sessionInbound.Source.Address.String()
 					om.AddIP(userIP)
 					context.AfterFunc(ctx, func() { om.RemoveIP(userIP) })

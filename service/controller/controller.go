@@ -594,12 +594,13 @@ func (c *Controller) userInfoMonitor() (err error) {
 	for _, user := range *c.userList {
 		userTag := c.buildUserTag(&user)
 		if om := c.stm.GetOnlineMap("user>>>" + userTag + ">>>online"); om != nil {
-			for _, ip := range om.List() {
+			om.ForEach(func(ip string, _ int64) bool {
 				allOnlineUsers = append(allOnlineUsers, api.OnlineUser{
 					UID: user.UID,
 					IP:  ip,
 				})
-			}
+				return true
+			})
 		}
 	}
 

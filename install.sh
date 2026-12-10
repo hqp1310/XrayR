@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# Script Cài Đặt Tự Động XrayR v0.9.7-VN (Bản Việt Hóa - Phương Liên 4G)
-# Hỗ trợ: VLESS, VMess, Trojan, Shadowsocks, MLKEM768X25519PLUS (Hậu lượng tử)
+# Script Cài Đặt Tự Động XrayR v0.9.8-VN (Bản Việt Hóa - Phương Liên 4G)
+# Hỗ trợ: VLESS, VMess, Trojan, Shadowsocks, MLKEM768X25519PLUS, Xray-core v26.11.9 & Tối ưu CDN VN
 # Repo: https://github.com/hqp1310/XrayR
 # ==============================================================================
 
@@ -35,9 +35,14 @@ NODE_ID=""
 NODE_TYPE="vless"
 FORCE_OVERWRITE=false
 ONLY_BINARY=false
+GITHUB_BRANCH="v0.9.8-beta"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --branch)
+            GITHUB_BRANCH="$2"
+            shift 2
+            ;;
         --api-host|-h)
             API_HOST="$2"
             shift 2
@@ -76,7 +81,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo -e "${GREEN}================================================================${PLAIN}"
-echo -e "${GREEN}       BẮT ĐẦU CÀI ĐẶT XRAYR v0.9.7-VN (BẢN VIỆT HÓA)           ${PLAIN}"
+echo -e "${GREEN}       BẮT ĐẦU CÀI ĐẶT XRAYR v0.9.8-VN (XRAY v26.11.9)         ${PLAIN}"
 echo -e "${GREEN}================================================================${PLAIN}"
 
 # Cài đặt các gói phụ trợ cơ bản & giải phóng apt lock
@@ -163,19 +168,17 @@ fi
 
 # Tải bộ cài XrayR-linux.zip (Đa nguồn: GitHub Raw -> Web Panel Mirror -> Server Mirror)
 download_package() {
-    echo -e "${SKYBLUE}[3/5] Đang tải gói nhị phân XrayR v0.9.7-VN...${PLAIN}"
+    echo -e "${SKYBLUE}[3/5] Đang tải gói nhị phân XrayR v0.9.8-VN...${PLAIN}"
     mkdir -p /tmp/xrayr_pkg
     cd /tmp/xrayr_pkg || exit 1
     rm -rf XrayR-linux.zip XrayR geoip.dat geosite.dat 2>/dev/null
 
     DOWNLOAD_OK=false
     URLS=(
-        "https://raw.githubusercontent.com/hqp1310/XrayR/main/XrayR-linux.zip"
-        "https://github.com/hqp1310/XrayR/raw/main/XrayR-linux.zip"
-        "https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/XrayR-linux.zip"
-        "https://github.com/hqp1310/XrayR/raw/core-v26/XrayR-linux.zip"
-        "${API_HOST}/xraywarp/XrayR-linux.zip"
-        "https://phuonglien4g.com/xraywarp/XrayR-linux.zip"
+        "https://raw.githubusercontent.com/hqp1310/XrayR/${GITHUB_BRANCH}/XrayR-linux.zip"
+        "https://github.com/hqp1310/XrayR/raw/${GITHUB_BRANCH}/XrayR-linux.zip"
+        "${API_HOST}/xraywarp/XrayR-linux-v0.9.8-beta.zip"
+        "https://phuonglien4g.com/xraywarp/XrayR-linux-v0.9.8-beta.zip"
     )
 
     for url in "${URLS[@]}"; do
@@ -195,9 +198,13 @@ download_package() {
         exit 1
     fi
 
-    # Cài đặt nhị phân vào /usr/local/XrayR/
+    # Sao lưu nhị phân cũ trước khi ghi đè để rollback 1 giây nếu cần
     mkdir -p /usr/local/XrayR/
     mkdir -p /etc/XrayR/
+    if [[ -f /usr/local/XrayR/XrayR ]]; then
+        cp -f /usr/local/XrayR/XrayR /usr/local/XrayR/XrayR.bak 2>/dev/null || true
+        echo -e "  ${GREEN}✓ Đã sao lưu bản XrayR cũ tại /usr/local/XrayR/XrayR.bak${PLAIN}"
+    fi
     unzip -qo XrayR-linux.zip -d /usr/local/XrayR/
     chmod +x /usr/local/XrayR/XrayR
 
@@ -228,10 +235,10 @@ InboundConfigPath:
 OutboundConfigPath: 
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 30
-  UplinkOnly: 2
-  DownlinkOnly: 4
-  BufferSize: 64
+  ConnIdle: 120
+  UplinkOnly: 1
+  DownlinkOnly: 1
+  BufferSize: 16
 Nodes:
   - PanelType: "NewV2board"
     ApiConfig:
@@ -304,9 +311,9 @@ EOF
 
     # 2. Cài đặt Script Menu Quản Lý Toàn Diện /usr/bin/XrayR và /usr/bin/xrayr
     echo -e "  Đang cài đặt script menu quản lý (21 tính năng)..."
-    local menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/xrayr.sh"
+    local menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/${GITHUB_BRANCH}/xrayr.sh"
     if ! curl -sfI "$menu_url" >/dev/null 2>&1; then
-        menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/core-v26/xrayr.sh"
+        menu_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/xrayr.sh"
     fi
     if ! curl -sfI "$menu_url" >/dev/null 2>&1; then
         if [ -n "$API_HOST" ]; then
@@ -325,10 +332,54 @@ EOF
     systemctl restart XrayR 2>/dev/null || true
 }
 
+# Tối ưu mạng Linux Kernel (BBR + fq + TCP CDN) & sửa lỗi chính tả ConnetionConfig cũ
+optimize_cdn_network() {
+    echo -e "${SKYBLUE}[Tối ưu CDN] Đang cấu hình TCP BBR + fq và tối ưu kết nối CDN...${PLAIN}"
+    if [[ -f /etc/XrayR/config.yml ]]; then
+        sed -i 's/^ConnetionConfig:/ConnectionConfig:/g' /etc/XrayR/config.yml 2>/dev/null || true
+    fi
+
+    modprobe tcp_bbr 2>/dev/null || true
+    mkdir -p /etc/sysctl.d 2>/dev/null || true
+
+    local use_bbr=false
+    if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+        use_bbr=true
+    fi
+
+    cat > /etc/sysctl.d/99-xrayr-cdn-bbr.conf <<EOF
+# Tối ưu TCP cho VPS chạy XrayR sau Cloudflare / CloudFront CDN (Phương Liên 4G)
+net.ipv4.tcp_mtu_probing = 1
+net.ipv4.tcp_tw_reuse = 1
+net.ipv4.tcp_keepalive_time = 60
+net.ipv4.tcp_keepalive_intvl = 15
+net.ipv4.tcp_keepalive_probes = 4
+net.core.somaxconn = 65535
+net.core.netdev_max_backlog = 16384
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.ipv4.tcp_rmem = 4096 87380 16777216
+net.ipv4.tcp_wmem = 4096 65536 16777216
+EOF
+
+    if [[ "$use_bbr" == true ]]; then
+        cat >> /etc/sysctl.d/99-xrayr-cdn-bbr.conf <<EOF
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+EOF
+        echo -e "  ${GREEN}✓ Đã kích hoạt TCP BBR + fq thành công!${PLAIN}"
+    else
+        echo -e "  ${YELLOW}! Kernel hiện tại chưa có sẵn module BBR, đã áp dụng các tối ưu TCP buffer/keepalive.${PLAIN}"
+    fi
+
+    sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-xrayr-cdn-bbr.conf >/dev/null 2>&1 || true
+}
+
+optimize_cdn_network
 setup_service_and_cli
 
 if [[ "$ONLY_BINARY" == true ]]; then
-    echo -e "${GREEN}✓ Cập nhật nhị phân XrayR v0.9.7-VN Core và khởi động lại dịch vụ thành công!${PLAIN}"
+    echo -e "${GREEN}✓ Cập nhật nhị phân XrayR v0.9.8-VN (Xray-core v26.11.9) và tối ưu BBR thành công!${PLAIN}"
     exit 0
 fi
 
@@ -337,7 +388,7 @@ sleep 2
 if systemctl is-active --quiet XrayR; then
     echo -e ""
     echo -e "${GREEN}================================================================${PLAIN}"
-    echo -e "${GREEN}       🎉 CÀI ĐẶT XRAYR v0.9.7-VN THÀNH CÔNG RỰC RỠ!            ${PLAIN}"
+    echo -e "${GREEN}       🎉 CÀI ĐẶT XRAYR v0.9.8-VN THÀNH CÔNG RỰC RỠ!            ${PLAIN}"
     echo -e "${GREEN}================================================================${PLAIN}"
     echo -e "  • Web Panel : ${SKYBLUE}${API_HOST}${PLAIN}"
     echo -e "  • Node ID   : ${SKYBLUE}${NODE_ID}${PLAIN}"

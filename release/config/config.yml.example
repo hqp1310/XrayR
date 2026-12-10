@@ -8,10 +8,10 @@ InboundConfigPath: # /etc/XrayR/custom_inbound.json # Path to custom inbound con
 OutboundConfigPath: # /etc/XrayR/custom_outbound.json # Path to custom outbound config, check https://xtls.github.io/config/outbound.html for help
 ConnectionConfig:
   Handshake: 4 # Handshake time limit, Second
-  ConnIdle: 30 # Connection idle time limit, Second
-  UplinkOnly: 2 # Time limit when the connection downstream is closed, Second
-  DownlinkOnly: 4 # Time limit when the connection is closed after the uplink is closed, Second
-  BufferSize: 64 # The internal cache size of each connection, kB
+  ConnIdle: 120 # Connection idle time limit, Second (tối ưu cho Cloudflare/CloudFront CDN)
+  UplinkOnly: 1 # Time limit when the connection downstream is closed, Second
+  DownlinkOnly: 1 # Time limit when the connection is closed after the uplink is closed, Second
+  BufferSize: 16 # The internal cache size of each connection, kB
 Nodes:
   - PanelType: "SSpanel" # Panel type: SSpanel, NewV2board, PMpanel, Proxypanel, V2RaySocks, GoV2Panel, BunPanel
     ApiConfig:
@@ -33,6 +33,10 @@ Nodes:
       EnableDNS: false # Use custom DNS config, Please ensure that you set the dns.json well
       DNSType: AsIs # AsIs, UseIP, UseIPv4, UseIPv6, DNS strategy
       EnableProxyProtocol: false # Only works for WebSocket and TCP
+      WSHeartbeatPeriod: 30 # WebSocket server heartbeat ping interval (seconds), keeps CDN connections alive
+      TrustedXForwardedFor: # Real client IP headers behind CDN (set ["none"] to disable)
+        - CF-Connecting-IP
+        - X-Amz-Cf-Id
       AutoSpeedLimitConfig:
         Limit: 0 # Warned speed. Set to 0 to disable AutoSpeedLimit (mbps)
         WarnTimes: 0 # After (WarnTimes) consecutive warnings, the user will be limited. Set to 0 to punish overspeed user immediately.
@@ -99,6 +103,10 @@ Nodes:
 #      EnableDNS: false # Use custom DNS config, Please ensure that you set the dns.json well
 #      DNSType: AsIs # AsIs, UseIP, UseIPv4, UseIPv6, DNS strategy
 #      EnableProxyProtocol: false # Only works for WebSocket and TCP
+      WSHeartbeatPeriod: 30 # WebSocket server heartbeat ping interval (seconds), keeps CDN connections alive
+      TrustedXForwardedFor: # Real client IP headers behind CDN (set ["none"] to disable)
+        - CF-Connecting-IP
+        - X-Amz-Cf-Id
 #      AutoSpeedLimitConfig:
 #        Limit: 0 # Warned speed. Set to 0 to disable AutoSpeedLimit (mbps)
 #        WarnTimes: 0 # After (WarnTimes) consecutive warnings, the user will be limited. Set to 0 to punish overspeed user immediately.

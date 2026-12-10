@@ -255,16 +255,36 @@ show_log() {
 }
 
 install_bbr() {
-    bash <(curl -L -s https://raw.githubusercontent.com/chiakge/Linux-NetSpeed/master/tcp.sh)
-    #if [[ $? == 0 ]]; then
-    #    echo ""
-    #    echo -e "${green}Cài đặt bbr thành công, vui lòng khởi động lại server${plain}"
-    #else
-    #    echo ""
-    #    echo -e "${red}Tải script cài đặt bbr thất bại, vui lòng kiểm tra kết nối tới Github${plain}"
-    #fi
-
-    #before_show_menu
+    echo -e "${green}Đang kích hoạt TCP BBR + fq và tối ưu mạng CDN (không cần cài lại kernel)...${plain}"
+    modprobe tcp_bbr 2>/dev/null || true
+    mkdir -p /etc/sysctl.d 2>/dev/null || true
+    cat > /etc/sysctl.d/99-xrayr-cdn-bbr.conf <<EOF
+net.ipv4.tcp_mtu_probing = 1
+net.ipv4.tcp_tw_reuse = 1
+net.ipv4.tcp_keepalive_time = 60
+net.ipv4.tcp_keepalive_intvl = 15
+net.ipv4.tcp_keepalive_probes = 4
+net.core.somaxconn = 65535
+net.core.netdev_max_backlog = 16384
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.ipv4.tcp_rmem = 4096 87380 16777216
+net.ipv4.tcp_wmem = 4096 65536 16777216
+EOF
+    if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+        cat >> /etc/sysctl.d/99-xrayr-cdn-bbr.conf <<EOF
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+EOF
+        sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-xrayr-cdn-bbr.conf >/dev/null 2>&1
+        echo -e "${green}✓ Đã bật TCP BBR + fq thành công! Kiểm tra: $(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null)${plain}"
+    else
+        sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-xrayr-cdn-bbr.conf >/dev/null 2>&1
+        echo -e "${yellow}! Kernel hiện tại chưa hỗ trợ sẵn BBR, đã áp dụng tối ưu TCP buffer/keepalive.${plain}"
+    fi
+    if [[ $# == 0 ]]; then
+        before_show_menu
+    fi
 }
 
 update_shell() {
@@ -2151,7 +2171,7 @@ restore_xrayr_config_backup() {
 
 manage_nodes_menu() {
     echo ""
-    echo -e "${green}=========== QUẢN LÝ NHIỀU NODE XRAYR (v0.9.7) ===========${plain}"
+    echo -e "${green}=========== QUẢN LÝ NHIỀU NODE XRAYR (v0.9.8) ===========${plain}"
     echo " 1. Xem danh sách tất cả Node đang cấu hình"
     echo " 2. Thêm Node mới (hỗ trợ thêm 1 hoặc nhiều NodeID, giữ nguyên Node cũ)"
     echo " 3. Xóa bớt Node theo STT"
@@ -2302,7 +2322,7 @@ if [[ $# > 0 ]]; then
         ;;
         "log"|"logs") check_install 0 && show_log 0
         ;;
-        "version") /usr/local/XrayR/XrayR version 2>/dev/null || echo "XrayR v0.9.7-VN (Phương Liên 4G)"
+        "version") /usr/local/XrayR/XrayR version 2>/dev/null || echo "XrayR v0.9.8-VN (Phương Liên 4G)"
         ;;
         "x25519") /usr/local/XrayR/XrayR x25519 2>/dev/null || echo "Lệnh x25519 chỉ dùng được khi XrayR đã cài đặt"
         ;;

@@ -113,7 +113,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 	// SniffingConfig
 	sniffingConfig := &conf.SniffingConfig{
 		Enabled:      true,
-		DestOverride: &conf.StringList{"http", "tls", "quic", "fakedns"},
+		DestOverride: conf.StringList{"http", "tls", "quic", "fakedns"},
 	}
 	if config.DisableSniffing {
 		sniffingConfig.Enabled = false
@@ -229,13 +229,15 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 		}
 		streamSetting.TCPSettings = tcpSetting
 	case "websocket":
-		headers := make(map[string]string)
-		headers["Host"] = nodeInfo.Host
+		wsHeartbeat := config.WSHeartbeatPeriod
+		if wsHeartbeat == 0 {
+			wsHeartbeat = 30
+		}
 		wsSettings := &conf.WebSocketConfig{
 			AcceptProxyProtocol: config.EnableProxyProtocol,
 			Host:                nodeInfo.Host,
 			Path:                nodeInfo.Path,
-			Headers:             headers,
+			HeartbeatPeriod:     wsHeartbeat,
 		}
 		streamSetting.WSSettings = wsSettings
 	case "grpc":
@@ -311,13 +313,24 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 		streamSetting.TLSSettings = tlsSettings
 	}
 
-	// Support ProxyProtocol for any transport protocol
-	if networkType != "tcp" && networkType != "ws" && config.EnableProxyProtocol {
-		sockoptConfig := &conf.SocketConfig{
-			AcceptProxyProtocol: config.EnableProxyProtocol,
-		}
-		streamSetting.SocketSettings = sockoptConfig
+	// Tối ưu TCP Keepalive, ProxyProtocol & đọc IP thật sau CDN (Cloudflare / CloudFront)
+	sockoptConfig := &conf.SocketConfig{
+		TCPKeepAliveIdle:     30,
+		TCPKeepAliveInterval: 15,
 	}
+	if networkType != "tcp" && networkType != "websocket" && networkType != "httpupgrade" && config.EnableProxyProtocol {
+		sockoptConfig.AcceptProxyProtocol = true
+	}
+	if networkType == "websocket" || networkType == "httpupgrade" || networkType == "splithttp" || networkType == "xhttp" {
+		trustedHeaders := config.TrustedXForwardedFor
+		if len(trustedHeaders) == 0 {
+			trustedHeaders = []string{"CF-Connecting-IP", "X-Amz-Cf-Id"}
+		}
+		if !(len(trustedHeaders) == 1 && strings.EqualFold(trustedHeaders[0], "none")) {
+			sockoptConfig.TrustedXForwardedFor = trustedHeaders
+		}
+	}
+	streamSetting.SocketSettings = sockoptConfig
 	inboundDetourConfig.StreamSetting = streamSetting
 
 	return inboundDetourConfig.Build()

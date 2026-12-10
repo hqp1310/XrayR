@@ -4,12 +4,13 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/xtls/xray-core/core"
 )
 
 var (
-	version  = "0.9.7-VN"
+	version  = "0.9.8-VN"
 	codename = "XrayR"
-	intro    = "Backend Xray hiệu năng cao, tối ưu RAM, Xray-core v26 - Bản Việt Hóa bởi Phương Liên 4G"
+	intro    = "Backend Xray hiệu năng cao, tối ưu CDN 4G VN & RAM - Bản Việt Hóa bởi Phương Liên 4G"
 )
 
 func init() {
@@ -23,5 +24,5 @@ func init() {
 }
 
 func showVersion() {
-	fmt.Printf("%s %s (%s) \n", codename, version, intro)
+	fmt.Printf("%s %s (Xray-core v%s | %s) \n", codename, version, core.Version(), intro)
 }
