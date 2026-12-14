@@ -25,6 +25,8 @@ fi
 # === Phân tích tham số dòng lệnh ===
 API_HOST=""
 API_KEY=""
+AUTO_NO_WARP=false
+AUTO_CERT_CHOICE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -34,6 +36,24 @@ while [[ $# -gt 0 ]]; do
       ;;
     --api-key|-k)
       API_KEY="$2"
+      shift 2
+      ;;
+    --no-warp)
+      AUTO_NO_WARP=true
+      shift
+      ;;
+    --warp|-w)
+      if [[ "$2" == "none" || "$2" == "off" || "$2" == "4" || "$2" == "0" || "$2" == "false" ]]; then
+        AUTO_NO_WARP=true
+      fi
+      shift 2
+      ;;
+    --cert-speed4g)
+      AUTO_CERT_CHOICE="2"
+      shift
+      ;;
+    --cert|-c)
+      AUTO_CERT_CHOICE="$2"
       shift 2
       ;;
     *)
@@ -56,6 +76,17 @@ function check_api_config(){
 }
 
 function ask_cert_config(){
+  local _cert_norm=$(echo "$AUTO_CERT_CHOICE" | tr '[:upper:]' '[:lower:]')
+  if [[ "$_cert_norm" == "2" || "$_cert_norm" == "file" || "$_cert_norm" == "speed4g" || "$_cert_norm" == "vn.speed4g.me" ]]; then
+    echo ""
+    echo "   [Tự động] Chứng chỉ SSL: 2. File (vn.speed4g.me có sẵn)"
+    cert_mode="file"
+    cert_domain="vn.speed4g.me"
+    cert_file="/etc/XrayR/speed4g.crt"
+    key_file="/etc/XrayR/speed4g.key"
+    return 0
+  fi
+
   echo ""
   echo "   Chon kieu chung chi SSL cho cong 443:"
   echo "   1. HTTP (Tu dong xin chung chi Lets Encrypt)"
@@ -227,6 +258,16 @@ function run_install(){
 }
 
 function ask_warp(){
+  if [ "$AUTO_NO_WARP" = true ]; then
+    echo ""
+    echo "   [Tự động] WARP: 4. Không cài đặt WARP (Dùng IP gốc VPS + Khiên chống DDoS)"
+    enable_warp=false
+    warp_udp=false
+    route_config_path="/etc/XrayR/custom_route.json"
+    outbound_config_path="/etc/XrayR/custom_outbound.json"
+    return 0
+  fi
+
   echo ""
   echo "   Tuy chon an IP VPS bang Cloudflare WARP (Khuyen dung):"
   echo "   1. Cai dat warp-cli (Ping thap, add duoc Key WARP+, tu dong reset chong nghen moi 1 tieng)"
