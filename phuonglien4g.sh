@@ -225,7 +225,7 @@ function obtain_cert(){
 }
 
 function run_install(){
-  echo "   [XrayR Core] Đang cài đặt XrayR v0.9.8-VN (Việt Hóa, ML-KEM, Tối ưu CDN/BBR, Xray-core v26.11.9)..."
+  echo "   [XrayR Core] Đang cài đặt XrayR v0.9.82-VN (Việt Hóa, ML-KEM, Lọc IP 200KB, Tối ưu CDN/BBR, Xray-core v26.11.9)..."
   local install_url="https://raw.githubusercontent.com/hqp1310/XrayR/v0.9.8-beta/install.sh"
   if ! curl -sfI "$install_url" >/dev/null 2>&1; then
     install_url="https://raw.githubusercontent.com/hqp1310/XrayR/main/install.sh"
@@ -687,7 +687,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -796,7 +796,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -905,7 +905,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -1014,7 +1014,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -1118,7 +1118,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -1186,7 +1186,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -1254,7 +1254,7 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -1354,7 +1354,7 @@ function add_extra_node(){
     if [[ ! -f /usr/local/XrayR/XrayR ]] || [[ ! -f "$cfg" ]]; then
         echo ""
         echo "   [!] Chua thay XrayR hoac $cfg tren VPS nay."
-        read -p "   Ban co muon cai dat XrayR Core v0.9.8-VN va tao config moi khong? [y/N]: " init_ans
+        read -p "   Ban co muon cai dat XrayR Core v0.9.82-VN va tao config moi khong? [y/N]: " init_ans
         if [[ "$init_ans" =~ ^[yY]$ ]]; then
             run_install
             mkdir -p /etc/XrayR
@@ -1370,7 +1370,7 @@ RouteConfigPath:
 OutboundConfigPath: 
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32

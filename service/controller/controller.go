@@ -114,6 +114,8 @@ func (c *Controller) Start() error {
 	// Add Limiter
 	if err := c.AddInboundLimiter(c.Tag, newNodeInfo.SpeedLimit, userInfo, c.config.GlobalDeviceLimitConfig); err != nil {
 		c.logger.Print(err)
+	} else {
+		c.SetDeviceOnlineMinTraffic(c.Tag, c.config.DeviceOnlineMinTraffic)
 	}
 
 	// Add Rule Manager
@@ -280,6 +282,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 			c.logger.Print(err)
 			return nil
 		}
+		c.SetDeviceOnlineMinTraffic(c.Tag, c.config.DeviceOnlineMinTraffic)
 
 	} else {
 		var deleted, added []api.UserInfo
@@ -591,21 +594,55 @@ func (c *Controller) userInfoMonitor() (err error) {
 
 	// Report Online info
 	var allOnlineUsers []api.OnlineUser
-	for _, user := range *c.userList {
-		userTag := c.buildUserTag(&user)
-		if om := c.stm.GetOnlineMap("user>>>" + userTag + ">>>online"); om != nil {
-			om.ForEach(func(ip string, _ int64) bool {
-				allOnlineUsers = append(allOnlineUsers, api.OnlineUser{
-					UID: user.UID,
-					IP:  ip,
-				})
-				return true
-			})
-		}
-	}
+	onlineDevice, onlineErr := c.GetOnlineDevice(c.Tag)
+	trafficMap, minBytes := c.FlushIPTraffic(c.Tag)
 
-	if onlineDevice, err := c.GetOnlineDevice(c.Tag); err == nil && onlineDevice != nil && len(*onlineDevice) > 0 {
-		allOnlineUsers = append(allOnlineUsers, *onlineDevice...)
+	if minBytes > 0 {
+		uidByTag := make(map[string]int, len(*c.userList))
+		for _, user := range *c.userList {
+			uidByTag[c.buildUserTag(&user)] = user.UID
+		}
+		for userTag, ipBytes := range trafficMap {
+			uid, ok := uidByTag[userTag]
+			if !ok {
+				continue
+			}
+			for ip, bytes := range ipBytes {
+				if bytes >= minBytes {
+					allOnlineUsers = append(allOnlineUsers, api.OnlineUser{
+						UID: uid,
+						IP:  ip,
+					})
+				}
+			}
+		}
+	} else {
+		seen := make(map[string]struct{})
+		for _, user := range *c.userList {
+			userTag := c.buildUserTag(&user)
+			if om := c.stm.GetOnlineMap("user>>>" + userTag + ">>>online"); om != nil {
+				om.ForEach(func(ip string, _ int64) bool {
+					key := fmt.Sprintf("%d|%s", user.UID, ip)
+					if _, dup := seen[key]; !dup {
+						seen[key] = struct{}{}
+						allOnlineUsers = append(allOnlineUsers, api.OnlineUser{
+							UID: user.UID,
+							IP:  ip,
+						})
+					}
+					return true
+				})
+			}
+		}
+		if onlineErr == nil && onlineDevice != nil && len(*onlineDevice) > 0 {
+			for _, dev := range *onlineDevice {
+				key := fmt.Sprintf("%d|%s", dev.UID, dev.IP)
+				if _, dup := seen[key]; !dup {
+					seen[key] = struct{}{}
+					allOnlineUsers = append(allOnlineUsers, dev)
+				}
+			}
+		}
 	}
 
 	if err = c.apiClient.ReportNodeOnlineUsers(&allOnlineUsers); err != nil {

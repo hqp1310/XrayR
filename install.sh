@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# Script Cài Đặt Tự Động XrayR v0.9.8-VN (Bản Việt Hóa - Phương Liên 4G)
+# Script Cài Đặt Tự Động XrayR v0.9.82-VN (Bản Việt Hóa - Phương Liên 4G)
 # Hỗ trợ: VLESS, VMess, Trojan, Shadowsocks, MLKEM768X25519PLUS, Xray-core v26.11.9 & Tối ưu CDN VN
 # Repo: https://github.com/hqp1310/XrayR
 # ==============================================================================
@@ -81,7 +81,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo -e "${GREEN}================================================================${PLAIN}"
-echo -e "${GREEN}       BẮT ĐẦU CÀI ĐẶT XRAYR v0.9.8-VN (XRAY v26.11.9)         ${PLAIN}"
+echo -e "${GREEN}       BẮT ĐẦU CÀI ĐẶT XRAYR v0.9.82-VN (XRAY v26.11.9)        ${PLAIN}"
 echo -e "${GREEN}================================================================${PLAIN}"
 
 # Cài đặt các gói phụ trợ cơ bản & giải phóng apt lock
@@ -168,7 +168,7 @@ fi
 
 # Tải bộ cài XrayR-linux.zip (Đa nguồn: GitHub Raw -> Web Panel Mirror -> Server Mirror)
 download_package() {
-    echo -e "${SKYBLUE}[3/5] Đang tải gói nhị phân XrayR v0.9.8-VN...${PLAIN}"
+    echo -e "${SKYBLUE}[3/5] Đang tải gói nhị phân XrayR v0.9.82-VN...${PLAIN}"
     mkdir -p /tmp/xrayr_pkg
     cd /tmp/xrayr_pkg || exit 1
     rm -rf XrayR-linux.zip XrayR geoip.dat geosite.dat 2>/dev/null
@@ -235,7 +235,7 @@ InboundConfigPath:
 OutboundConfigPath: 
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 60
+  ConnIdle: 120
   UplinkOnly: 2
   DownlinkOnly: 4
   BufferSize: 32
@@ -256,6 +256,7 @@ Nodes:
       ListenIP: 0.0.0.0
       SendIP: 0.0.0.0
       UpdatePeriodic: 60
+      DeviceOnlineMinTraffic: 200
       EnableDNS: false
       DNSType: AsIs
       EnableProxyProtocol: false
@@ -280,15 +281,15 @@ EOF
 if [[ "$ONLY_BINARY" != true ]]; then
     generate_config
 elif [[ -f /etc/XrayR/config.yml ]]; then
-    # Tự tối ưu ConnectionConfig & WSHeartbeat cũ từ v0.9.8-VN (chống rớt mạng 4G/Shadowrocket & giải phóng IP cũ nhanh)
+    # Tự tối ưu ConnectionConfig & WSHeartbeat cũ lên chuẩn v0.9.82-VN (chống rớt mạng 4G/CDN & lọc IP rác 200KB)
     sed -i -E \
-        -e 's/^([[:space:]]*ConnIdle:[[:space:]]*)120([[:space:]]*(#.*)?)$/\160\2/' \
+        -e 's/^([[:space:]]*ConnIdle:[[:space:]]*)(30|60)([[:space:]]*(#.*)?)$/\1120\3/' \
         -e 's/^([[:space:]]*UplinkOnly:[[:space:]]*)1([[:space:]]*(#.*)?)$/\12\2/' \
         -e 's/^([[:space:]]*DownlinkOnly:[[:space:]]*)1([[:space:]]*(#.*)?)$/\14\2/' \
-        -e 's/^([[:space:]]*BufferSize:[[:space:]]*)16([[:space:]]*(#.*)?)$/\132\2/' \
+        -e 's/^([[:space:]]*BufferSize:[[:space:]]*)(16|64)([[:space:]]*(#.*)?)$/\132\3/' \
         -e 's/^([[:space:]]*WSHeartbeatPeriod:[[:space:]]*)30([[:space:]]*(#.*)?)$/\120\2/' \
         /etc/XrayR/config.yml 2>/dev/null || true
-    echo -e "  ${GREEN}✓ Đã tự động tối ưu ConnectionConfig (ConnIdle=60, UplinkOnly=2, DownlinkOnly=4, BufferSize=32) trong /etc/XrayR/config.yml${PLAIN}"
+    echo -e "  ${GREEN}✓ Đã tự động tối ưu ConnectionConfig (ConnIdle=120, UplinkOnly=2, DownlinkOnly=4, BufferSize=32, lọc IP >=200KB) trong /etc/XrayR/config.yml${PLAIN}"
 fi
 
 # Thiết lập Systemd Service & CLI Wrapper
@@ -361,6 +362,7 @@ optimize_cdn_network() {
 # Tối ưu TCP cho VPS chạy XrayR sau Cloudflare / CloudFront CDN (Phương Liên 4G)
 net.ipv4.tcp_mtu_probing = 1
 net.ipv4.tcp_tw_reuse = 1
+net.ipv4.tcp_fin_timeout = 15
 net.ipv4.tcp_keepalive_time = 60
 net.ipv4.tcp_keepalive_intvl = 15
 net.ipv4.tcp_keepalive_probes = 4
@@ -389,7 +391,7 @@ optimize_cdn_network
 setup_service_and_cli
 
 if [[ "$ONLY_BINARY" == true ]]; then
-    echo -e "${GREEN}✓ Cập nhật nhị phân XrayR v0.9.8-VN (Xray-core v26.11.9) và tối ưu BBR thành công!${PLAIN}"
+    echo -e "${GREEN}✓ Cập nhật nhị phân XrayR v0.9.82-VN (Xray-core v26.11.9) và tối ưu BBR thành công!${PLAIN}"
     exit 0
 fi
 
@@ -398,7 +400,7 @@ sleep 2
 if systemctl is-active --quiet XrayR; then
     echo -e ""
     echo -e "${GREEN}================================================================${PLAIN}"
-    echo -e "${GREEN}       🎉 CÀI ĐẶT XRAYR v0.9.8-VN THÀNH CÔNG RỰC RỠ!            ${PLAIN}"
+    echo -e "${GREEN}       🎉 CÀI ĐẶT XRAYR v0.9.82-VN THÀNH CÔNG RỰC RỠ!           ${PLAIN}"
     echo -e "${GREEN}================================================================${PLAIN}"
     echo -e "  • Web Panel : ${SKYBLUE}${API_HOST}${PLAIN}"
     echo -e "  • Node ID   : ${SKYBLUE}${NODE_ID}${PLAIN}"

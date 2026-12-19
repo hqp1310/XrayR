@@ -1,6 +1,7 @@
 package mydispatcher
 
 import (
+	"github.com/XrayR-project/XrayR/common/limiter"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/features/stats"
@@ -21,5 +22,28 @@ func (w *SizeStatWriter) Close() error {
 }
 
 func (w *SizeStatWriter) Interrupt() {
+	common.Interrupt(w.Writer)
+}
+
+type IPTrafficWriter struct {
+	Limiter     *limiter.Limiter
+	InboundInfo *limiter.InboundInfo
+	Email       string
+	IP          string
+	Writer      buf.Writer
+}
+
+func (w *IPTrafficWriter) WriteMultiBuffer(mb buf.MultiBuffer) error {
+	if n := uint64(mb.Len()); n > 0 {
+		w.Limiter.AddIPTraffic(w.InboundInfo, w.Email, w.IP, n)
+	}
+	return w.Writer.WriteMultiBuffer(mb)
+}
+
+func (w *IPTrafficWriter) Close() error {
+	return common.Close(w.Writer)
+}
+
+func (w *IPTrafficWriter) Interrupt() {
 	common.Interrupt(w.Writer)
 }

@@ -13,7 +13,7 @@ func getDefaultLogConfig() *LogConfig {
 func getDefaultConnectionConfig() *ConnectionConfig {
 	return &ConnectionConfig{
 		Handshake:    4,
-		ConnIdle:     60,
+		ConnIdle:     120,
 		UplinkOnly:   2,
 		DownlinkOnly: 4,
 		BufferSize:   32,
@@ -22,11 +22,12 @@ func getDefaultConnectionConfig() *ConnectionConfig {
 
 func getDefaultControllerConfig() *controller.Config {
 	return &controller.Config{
-		ListenIP:             "0.0.0.0",
-		SendIP:               "0.0.0.0",
-		UpdatePeriodic:       60,
-		DNSType:              "AsIs",
-		WSHeartbeatPeriod:    20,
-		TrustedXForwardedFor: []string{"CF-Connecting-IP", "X-Amz-Cf-Id", "True-Client-IP", "X-Real-IP"},
+		ListenIP:               "0.0.0.0",
+		SendIP:                 "0.0.0.0",
+		UpdatePeriodic:         60,
+		DNSType:                "AsIs",
+		WSHeartbeatPeriod:      20,
+		TrustedXForwardedFor:   []string{"CF-Connecting-IP", "X-Amz-Cf-Id", "True-Client-IP", "X-Real-IP"},
+		DeviceOnlineMinTraffic: 200,
 	}
 }

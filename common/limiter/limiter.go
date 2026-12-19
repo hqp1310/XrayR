@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eko/gocache/lib/v4/cache"
@@ -29,12 +30,14 @@ type UserInfo struct {
 }
 
 type InboundInfo struct {
-	Tag            string
-	NodeSpeedLimit uint64
-	UserInfo       *sync.Map // Key: Email value: UserInfo
-	BucketHub      *sync.Map // key: Email, value: *rate.Limiter
-	UserOnlineIP   *sync.Map // Key: Email, value: {Key: IP, value: UID}
-	GlobalLimit    struct {
+	Tag                    string
+	NodeSpeedLimit         uint64
+	DeviceOnlineMinTraffic uint64    // bytes threshold per reporting cycle (0 = disabled)
+	UserInfo               *sync.Map // Key: Email value: UserInfo
+	BucketHub              *sync.Map // key: Email, value: *rate.Limiter
+	UserOnlineIP           *sync.Map // Key: Email, value: {Key: IP, value: UID}
+	UserIPTraffic          *sync.Map // Key: Email, value: *sync.Map(Key: IP, value: *atomic.Uint64)
+	GlobalLimit            struct {
 		config         *GlobalDeviceLimitConfig
 		globalOnlineIP *marshaler.Marshaler
 	}
@@ -56,6 +59,7 @@ func (l *Limiter) AddInboundLimiter(tag string, nodeSpeedLimit uint64, userList 
 		NodeSpeedLimit: nodeSpeedLimit,
 		BucketHub:      new(sync.Map),
 		UserOnlineIP:   new(sync.Map),
+		UserIPTraffic:  new(sync.Map),
 	}
 
 	if globalLimit != nil && globalLimit.Enable {
@@ -127,6 +131,84 @@ func (l *Limiter) UpdateInboundLimiter(tag string, updatedUserList *[]api.UserIn
 func (l *Limiter) DeleteInboundLimiter(tag string) error {
 	l.InboundInfo.Delete(tag)
 	return nil
+}
+
+func (l *Limiter) SetDeviceOnlineMinTraffic(tag string, minTrafficKB int) {
+	if value, ok := l.InboundInfo.Load(tag); ok {
+		inboundInfo := value.(*InboundInfo)
+		if minTrafficKB > 0 {
+			inboundInfo.DeviceOnlineMinTraffic = uint64(minTrafficKB) * 1024
+		} else {
+			inboundInfo.DeviceOnlineMinTraffic = 0
+		}
+	}
+}
+
+func (l *Limiter) GetInboundInfo(tag string) *InboundInfo {
+	if value, ok := l.InboundInfo.Load(tag); ok {
+		return value.(*InboundInfo)
+	}
+	return nil
+}
+
+func (l *Limiter) AddIPTraffic(inboundInfo *InboundInfo, email string, ip string, n uint64) {
+	if inboundInfo == nil || inboundInfo.DeviceOnlineMinTraffic == 0 || n == 0 || email == "" || ip == "" {
+		return
+	}
+	var ipMap *sync.Map
+	if v, ok := inboundInfo.UserIPTraffic.Load(email); ok {
+		ipMap = v.(*sync.Map)
+	} else {
+		newMap := new(sync.Map)
+		actual, _ := inboundInfo.UserIPTraffic.LoadOrStore(email, newMap)
+		ipMap = actual.(*sync.Map)
+	}
+	if v, ok := ipMap.Load(ip); ok {
+		v.(*atomic.Uint64).Add(n)
+		return
+	}
+	counter := new(atomic.Uint64)
+	counter.Store(n)
+	if actual, loaded := ipMap.LoadOrStore(ip, counter); loaded {
+		actual.(*atomic.Uint64).Add(n)
+	}
+}
+
+func (l *Limiter) FlushIPTraffic(tag string) (map[string]map[string]uint64, uint64) {
+	snapshot := make(map[string]map[string]uint64)
+	value, ok := l.InboundInfo.Load(tag)
+	if !ok {
+		return snapshot, 0
+	}
+	inboundInfo := value.(*InboundInfo)
+	minBytes := inboundInfo.DeviceOnlineMinTraffic
+	if minBytes == 0 || inboundInfo.UserIPTraffic == nil {
+		return snapshot, 0
+	}
+	inboundInfo.UserIPTraffic.Range(func(emailKey, ipMapVal interface{}) bool {
+		email := emailKey.(string)
+		ipMap := ipMapVal.(*sync.Map)
+		remaining := 0
+		ipMap.Range(func(ipKey, counterVal interface{}) bool {
+			ip := ipKey.(string)
+			bytes := counterVal.(*atomic.Uint64).Swap(0)
+			if bytes > 0 {
+				if snapshot[email] == nil {
+					snapshot[email] = make(map[string]uint64)
+				}
+				snapshot[email][ip] = bytes
+				remaining++
+			} else {
+				ipMap.Delete(ip)
+			}
+			return true
+		})
+		if remaining == 0 {
+			inboundInfo.UserIPTraffic.Delete(email)
+		}
+		return true
+	})
+	return snapshot, minBytes
 }
 
 func (l *Limiter) GetOnlineDevice(tag string) (*[]api.OnlineUser, error) {

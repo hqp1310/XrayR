@@ -26,6 +26,7 @@ type Config struct {
 	REALITYConfigs            *REALITYConfig                   `mapstructure:"REALITYConfigs"`
 	WSHeartbeatPeriod         uint32                           `mapstructure:"WSHeartbeatPeriod"`
 	TrustedXForwardedFor      []string                         `mapstructure:"TrustedXForwardedFor"`
+	DeviceOnlineMinTraffic    int                              `mapstructure:"DeviceOnlineMinTraffic"`
 }
 
 type AutoSpeedLimitConfig struct {

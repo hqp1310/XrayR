@@ -219,6 +219,22 @@ func (d *DefaultDispatcher) getLink(ctx context.Context) (*transport.Link, *tran
 			inboundLink.Writer = d.Limiter.RateWriter(inboundLink.Writer, bucket)
 			outboundLink.Writer = d.Limiter.RateWriter(outboundLink.Writer, bucket)
 		}
+		if inboundInfo := d.Limiter.GetInboundInfo(sessionInbound.Tag); inboundInfo != nil && inboundInfo.DeviceOnlineMinTraffic > 0 && clientIP != "" {
+			inboundLink.Writer = &IPTrafficWriter{
+				Limiter:     d.Limiter,
+				InboundInfo: inboundInfo,
+				Email:       user.Email,
+				IP:          clientIP,
+				Writer:      inboundLink.Writer,
+			}
+			outboundLink.Writer = &IPTrafficWriter{
+				Limiter:     d.Limiter,
+				InboundInfo: inboundInfo,
+				Email:       user.Email,
+				IP:          clientIP,
+				Writer:      outboundLink.Writer,
+			}
+		}
 
 		p := d.policy.ForLevel(user.Level)
 		if p.Stats.UserUplink && d.stats != nil {

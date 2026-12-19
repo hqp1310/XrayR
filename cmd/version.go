@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	version  = "0.9.8.1-VN"
+	version  = "0.9.82-VN"
 	codename = "XrayR"
 	intro    = "Backend Xray hiệu năng cao, tối ưu CDN 4G VN & RAM - Bản Việt Hóa bởi Phương Liên 4G"
 )

@@ -178,6 +178,14 @@ func (c *Controller) GetOnlineDevice(tag string) (*[]api.OnlineUser, error) {
 	return c.dispatcher.Limiter.GetOnlineDevice(tag)
 }
 
+func (c *Controller) SetDeviceOnlineMinTraffic(tag string, minTrafficKB int) {
+	c.dispatcher.Limiter.SetDeviceOnlineMinTraffic(tag, minTrafficKB)
+}
+
+func (c *Controller) FlushIPTraffic(tag string) (map[string]map[string]uint64, uint64) {
+	return c.dispatcher.Limiter.FlushIPTraffic(tag)
+}
+
 func (c *Controller) UpdateRule(tag string, newRuleList []api.DetectRule) error {
 	err := c.dispatcher.RuleManager.UpdateRule(tag, newRuleList)
 	return err
