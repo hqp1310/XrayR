@@ -235,10 +235,10 @@ InboundConfigPath:
 OutboundConfigPath: 
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   - PanelType: "NewV2board"
     ApiConfig:
@@ -279,6 +279,16 @@ EOF
 
 if [[ "$ONLY_BINARY" != true ]]; then
     generate_config
+elif [[ -f /etc/XrayR/config.yml ]]; then
+    # Tự tối ưu ConnectionConfig & WSHeartbeat cũ từ v0.9.8-VN (chống rớt mạng 4G/Shadowrocket & giải phóng IP cũ nhanh)
+    sed -i -E \
+        -e 's/^([[:space:]]*ConnIdle:[[:space:]]*)120([[:space:]]*(#.*)?)$/\160\2/' \
+        -e 's/^([[:space:]]*UplinkOnly:[[:space:]]*)1([[:space:]]*(#.*)?)$/\12\2/' \
+        -e 's/^([[:space:]]*DownlinkOnly:[[:space:]]*)1([[:space:]]*(#.*)?)$/\14\2/' \
+        -e 's/^([[:space:]]*BufferSize:[[:space:]]*)16([[:space:]]*(#.*)?)$/\132\2/' \
+        -e 's/^([[:space:]]*WSHeartbeatPeriod:[[:space:]]*)30([[:space:]]*(#.*)?)$/\120\2/' \
+        /etc/XrayR/config.yml 2>/dev/null || true
+    echo -e "  ${GREEN}✓ Đã tự động tối ưu ConnectionConfig (ConnIdle=60, UplinkOnly=2, DownlinkOnly=4, BufferSize=32) trong /etc/XrayR/config.yml${PLAIN}"
 fi
 
 # Thiết lập Systemd Service & CLI Wrapper

@@ -231,7 +231,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 	case "websocket":
 		wsHeartbeat := config.WSHeartbeatPeriod
 		if wsHeartbeat == 0 {
-			wsHeartbeat = 30
+			wsHeartbeat = 20
 		}
 		wsSettings := &conf.WebSocketConfig{
 			AcceptProxyProtocol: config.EnableProxyProtocol,
@@ -324,7 +324,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 	if networkType == "websocket" || networkType == "httpupgrade" || networkType == "splithttp" || networkType == "xhttp" {
 		trustedHeaders := config.TrustedXForwardedFor
 		if len(trustedHeaders) == 0 {
-			trustedHeaders = []string{"CF-Connecting-IP", "X-Amz-Cf-Id"}
+			trustedHeaders = []string{"CF-Connecting-IP", "X-Amz-Cf-Id", "True-Client-IP", "X-Real-IP"}
 		}
 		if !(len(trustedHeaders) == 1 && strings.EqualFold(trustedHeaders[0], "none")) {
 			sockoptConfig.TrustedXForwardedFor = trustedHeaders

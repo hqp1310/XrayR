@@ -687,10 +687,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -796,10 +796,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -905,10 +905,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -1014,10 +1014,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -1118,10 +1118,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -1186,10 +1186,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -1254,10 +1254,10 @@ RouteConfigPath: ${route_config_path}
 OutboundConfigPath: ${outbound_config_path}
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
   -
     PanelType: "NewV2board"
@@ -1370,10 +1370,10 @@ RouteConfigPath:
 OutboundConfigPath: 
 ConnectionConfig:
   Handshake: 4
-  ConnIdle: 120
-  UplinkOnly: 1
-  DownlinkOnly: 1
-  BufferSize: 16
+  ConnIdle: 60
+  UplinkOnly: 2
+  DownlinkOnly: 4
+  BufferSize: 32
 Nodes:
 INITEOF
             fi
