@@ -391,6 +391,22 @@ func (d *DefaultDispatcher) DispatchLink(ctx context.Context, destination net.De
 			if ok {
 				outbound.Writer = d.Limiter.RateWriter(outbound.Writer, bucket)
 			}
+			if inboundInfo := d.Limiter.GetInboundInfo(sessionInbound.Tag); inboundInfo != nil && inboundInfo.DeviceOnlineMinTraffic > 0 && clientIP != "" {
+				outbound.Reader = &IPTrafficReader{
+					Limiter:     d.Limiter,
+					InboundInfo: inboundInfo,
+					Email:       user.Email,
+					IP:          clientIP,
+					Reader:      outbound.Reader,
+				}
+				outbound.Writer = &IPTrafficWriter{
+					Limiter:     d.Limiter,
+					InboundInfo: inboundInfo,
+					Email:       user.Email,
+					IP:          clientIP,
+					Writer:      outbound.Writer,
+				}
+			}
 		}
 
 		if d.policy != nil && d.stats != nil {

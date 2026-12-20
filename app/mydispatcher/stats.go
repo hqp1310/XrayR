@@ -47,3 +47,27 @@ func (w *IPTrafficWriter) Close() error {
 func (w *IPTrafficWriter) Interrupt() {
 	common.Interrupt(w.Writer)
 }
+
+type IPTrafficReader struct {
+	Limiter     *limiter.Limiter
+	InboundInfo *limiter.InboundInfo
+	Email       string
+	IP          string
+	Reader      buf.Reader
+}
+
+func (r *IPTrafficReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
+	mb, err := r.Reader.ReadMultiBuffer()
+	if n := uint64(mb.Len()); n > 0 {
+		r.Limiter.AddIPTraffic(r.InboundInfo, r.Email, r.IP, n)
+	}
+	return mb, err
+}
+
+func (r *IPTrafficReader) Close() error {
+	return common.Close(r.Reader)
+}
+
+func (r *IPTrafficReader) Interrupt() {
+	common.Interrupt(r.Reader)
+}
