@@ -29,14 +29,19 @@ type UserInfo struct {
 	DeviceLimit int
 }
 
+type ipTrafficCounter struct {
+	delta atomic.Uint64 // bytes trong chu kỳ hiện tại
+	total uint64        // tổng bytes cộng dồn liên tục khi IP còn hoạt động (chỉ reset khi IP im lặng 0 byte)
+}
+
 type InboundInfo struct {
 	Tag                    string
 	NodeSpeedLimit         uint64
-	DeviceOnlineMinTraffic uint64    // bytes threshold per reporting cycle (0 = disabled)
+	DeviceOnlineMinTraffic uint64    // bytes threshold (cộng dồn liên tục khi IP còn hoạt động; 0 = disabled)
 	UserInfo               *sync.Map // Key: Email value: UserInfo
 	BucketHub              *sync.Map // key: Email, value: *rate.Limiter
 	UserOnlineIP           *sync.Map // Key: Email, value: {Key: IP, value: UID}
-	UserIPTraffic          *sync.Map // Key: Email, value: *sync.Map(Key: IP, value: *atomic.Uint64)
+	UserIPTraffic          *sync.Map // Key: Email, value: *sync.Map(Key: IP, value: *ipTrafficCounter)
 	GlobalLimit            struct {
 		config         *GlobalDeviceLimitConfig
 		globalOnlineIP *marshaler.Marshaler
@@ -164,13 +169,13 @@ func (l *Limiter) AddIPTraffic(inboundInfo *InboundInfo, email string, ip string
 		ipMap = actual.(*sync.Map)
 	}
 	if v, ok := ipMap.Load(ip); ok {
-		v.(*atomic.Uint64).Add(n)
+		v.(*ipTrafficCounter).delta.Add(n)
 		return
 	}
-	counter := new(atomic.Uint64)
-	counter.Store(n)
+	counter := &ipTrafficCounter{}
+	counter.delta.Store(n)
 	if actual, loaded := ipMap.LoadOrStore(ip, counter); loaded {
-		actual.(*atomic.Uint64).Add(n)
+		actual.(*ipTrafficCounter).delta.Add(n)
 	}
 }
 
@@ -191,14 +196,17 @@ func (l *Limiter) FlushIPTraffic(tag string) (map[string]map[string]uint64, uint
 		remaining := 0
 		ipMap.Range(func(ipKey, counterVal interface{}) bool {
 			ip := ipKey.(string)
-			bytes := counterVal.(*atomic.Uint64).Swap(0)
-			if bytes > 0 {
+			counter := counterVal.(*ipTrafficCounter)
+			delta := counter.delta.Swap(0)
+			if delta > 0 {
+				counter.total += delta
 				if snapshot[email] == nil {
 					snapshot[email] = make(map[string]uint64)
 				}
-				snapshot[email][ip] = bytes
+				snapshot[email][ip] = counter.total
 				remaining++
 			} else {
+				// IP im lặng hoàn toàn 0 byte trong suốt chu kỳ -> xóa & reset cộng dồn
 				ipMap.Delete(ip)
 			}
 			return true

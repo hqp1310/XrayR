@@ -28,6 +28,6 @@ func getDefaultControllerConfig() *controller.Config {
 		DNSType:                "AsIs",
 		WSHeartbeatPeriod:      20,
 		TrustedXForwardedFor:   []string{"CF-Connecting-IP", "X-Amz-Cf-Id", "True-Client-IP", "X-Real-IP"},
-		DeviceOnlineMinTraffic: 200,
+		DeviceOnlineMinTraffic: 100,
 	}
 }
